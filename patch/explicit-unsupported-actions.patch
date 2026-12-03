@@ -82,10 +82,10 @@ index 4c04a56..b22cee3 100644
              LimitOrderAction memory action = abi.decode(data, (LimitOrderAction));
 diff --git a/test/unit-tests/UnsupportedActionTest.t.sol b/test/unit-tests/UnsupportedActionTest.t.sol
 new file mode 100644
-index 0000000..1cc9380
+index 0000000..602da3b
 --- /dev/null
 +++ b/test/unit-tests/UnsupportedActionTest.t.sol
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,211 @@
 +// SPDX-License-Identifier: MIT
 +pragma solidity ^0.8.0;
 +
@@ -240,5 +240,60 @@ index 0000000..1cc9380
 +        CoreSimulatorLib.setStrictUnsupportedActions(true);
 +        CoreSimulatorLib.setStrictUnsupportedActions(false);
 +        sender.cancelByCloid(ASSET, 777); // no revert
++    }
++
++    // ---- strict mode with revertOnFailure ---------------------------------------------------
++
++    /// The rejection is synchronous, at `sendRawAction`, and is a different error from the execution-time
++    /// "CoreWriter action failed" revert. Nothing is queued, so `nextBlock` has nothing to fail on.
++    function test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        CoreSimulatorLib.setRevertOnFailure(true);
++        _restOrder(777);
++
++        vm.expectRevert(abi.encodeWithSelector(CoreWriterSim.ActionNotSimulated.selector, uint24(11)));
++        sender.cancelByCloid(ASSET, 777);
++
++        CoreSimulatorLib.nextBlock(); // nothing was queued: no execution-time revert
++        _cross();
++        assertGt(_base(), 1e18, "the order was never cancelled");
++    }
++
++    /// A strict rejection is not an execution failure: `nextBlock(true)` still reports that nothing failed.
++    function test_strict_rejectionIsNotCountedAsExpectedFailure() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        vm.expectRevert(abi.encodeWithSelector(CoreWriterSim.ActionNotSimulated.selector, uint24(11)));
++        sender.cancelByCloid(ASSET, 777);
++
++        vm.expectRevert(bytes("Expected revert, but action succeeded"));
++        this.nextBlockExpectingFailure();
++    }
++
++    // ---- entry-point boundary ---------------------------------------------------------------
++
++    /// Strict mode guards `sendRawAction`, the entry point CoreWriterLib uses. `enqueueAction` is the simulator's
++    /// general queue (also used by the token and native transfer callbacks) and is intentionally not guarded:
++    /// a pre-encoded executor call for an undispatched kind is still queued and executes as a silent no-op.
++    function test_strict_doesNotGuardDirectEnqueueAction() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        CoreSimulatorLib.setRevertOnFailure(true);
++        _restOrder(777);
++
++        WRITER.enqueueAction(abi.encodeCall(HyperCore.executeRawAction, (address(sender), uint24(11), hex"")), 0);
++
++        CoreSimulatorLib.nextBlock(); // does not revert, even with strict and revertOnFailure on
++        _cross();
++        assertGt(_base(), 1e18, "direct enqueue of kind 11 is a silent no-op");
++    }
++
++    // ---- RawAction event on the supported path ----------------------------------------------
++
++    /// Strict mode must not change what a dispatched action emits.
++    function test_strict_supportedAction_stillEmitsRawAction() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        bytes memory raw = _raw(HLConstants.SPOT_SEND_ACTION);
++        vm.expectEmit(true, false, false, true, address(WRITER));
++        emit CoreWriterSim.RawAction(address(this), raw);
++        WRITER.sendRawAction(raw);
 +    }
 +}

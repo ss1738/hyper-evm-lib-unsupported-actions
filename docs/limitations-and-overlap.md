@@ -11,12 +11,10 @@
 ## Limitations
 
 1. `HyperCore.isActionSimulated` duplicates the dispatcher's branches. A unit test pins the set, but a dispatcher change needs a matching edit.
-2. The check lives in `sendRawAction`. Calling `CoreWriterSim.enqueueAction` directly bypasses it (read from the source; not covered by a test).
-3. Strict mode combined with `revertOnFailure` is tested only for a supported action (`test_strict_supportedControl_stillWorks`), not for an unsupported one.
-4. The unit tests do not assert the `RawAction` event for dispatched kinds, only that they enqueue.
-5. The full upstream suite was not run, and fork-dependent tests were not attempted. Only `OfflineTest` and the new tests ran.
-6. Existing no-assertion upstream tests were not converted. They would fail under strict mode if it were switched on globally (INFERRED, not run).
-7. Matrix rows 2 to 7 and 13 record dispatch only; their fidelity was not reviewed.
-8. `forge fmt` was not applied.
-9. The logs were produced once, on one machine, and have not been re-run from this repository's README.
-10. No maintainer has been contacted. Nothing here implies endorsement or acceptance.
+2. The guard covers `sendRawAction` only. `CoreWriterSim.enqueueAction` is deliberately outside it (`test_strict_doesNotGuardDirectEnqueueAction`).
+3. Only the `RawAction` event of one dispatched kind (spot send, empty payload) is asserted, and only to show strict mode does not change it.
+4. The full upstream suite was not run, and fork-dependent tests were not attempted. Only `OfflineTest` and the new tests ran.
+5. Existing no-assertion upstream tests (add API wallet, approve builder fee, cancel, set abstraction) were not converted. They would fail under strict mode if it were switched on globally (INFERRED, not run).
+6. Matrix rows 2 to 7 and 13 record dispatch only; their fidelity was not reviewed.
+7. The evidence is one run on one machine (`logs/reproduction.txt`).
+8. No maintainer has been contacted. Nothing here implies endorsement or acceptance.

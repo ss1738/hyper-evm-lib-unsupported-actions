@@ -1,5 +1,0 @@
-######## RED (rerun with behavioural assertion): unmodified baseline
-[FAIL: cancel was accepted in strict mode] test_strictCancelRevertsAtSendWithKind() (gas: 286067)
-[FAIL: strict-mode setter not present on CoreWriterSim] test_strictModeSetterExists() (gas: 6458)
-[PASS] test_legacyCancelStillAccepted() (gas: 282371)
-Suite result: FAILED. 1 passed; 2 failed; 0 skipped; finished in 10.71ms (2.76ms CPU time)

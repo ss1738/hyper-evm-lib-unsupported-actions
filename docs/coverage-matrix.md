@@ -16,7 +16,7 @@ Four separate questions per action. A dispatch branch alone is not labelled "sup
 | 5 | Staking withdraw | yes | yes | seven-day queue in `processStakingWithdrawals` | no |
 | 6 | Spot send | yes | yes | not reviewed in detail | no |
 | 7 | USD class transfer | yes | yes | not reviewed in detail | no |
-| 8 | Finalize EVM contract | yes | no | none | strict mode reverts, kind 8 (via the every-undispatched-kind test) |
+| 8 | Finalize EVM contract | yes | no | none | strict mode reverts, kind 8 (every-undispatched-kind test) |
 | 9 | Add API wallet | yes | no | none | strict mode reverts, kind 9 (same) |
 | 10 | Cancel by oid | yes | no | none; no oid exists in the model | strict reverts, kind 10; default mode: no-op for an arbitrary id |
 | 11 | Cancel by cloid | yes | no | none; only spot orders rest | strict reverts, kind 11; default mode: order still fills after a cancel with its own cloid |

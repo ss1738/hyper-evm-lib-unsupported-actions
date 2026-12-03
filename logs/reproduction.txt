@@ -1,0 +1,177 @@
+## environment
+date_utc: 2026-12-03T00:33Z
+os: Darwin arm64
+forge: forge Version: 1.7.1
+patch_sha256: f93506a4a149c918930804fef2964d7be32823c1c294ff654e86a2e6e0865c0c
+## fresh pinned checkout
+upstream_commit: 4eb7ab044d0a368e0c01ec5b38d5ea48a3e3b427
+submodules: 8bbcf6e3f8f62f419e5429a0bd89331c85c37824 lib/forge-std;c64a1edb67b6e3f4a15cca8909c9482ad33a02b0 lib/openzeppelin-contracts;
+## patch application
+git apply --check EXIT 0
+git apply EXIT 0
+CHECK OK: patch applies
+   4 files changed, 246 insertions(+)
+## RED: unmodified baseline, behavioural test (expect 1 pass, 2 fail on assertions, not compile errors)
+$ forge test --match-path test/unit-tests/UnsupportedActionRedGreen.t.sol
+Compiler run successful with warnings:
+Ran 3 tests for test/unit-tests/UnsupportedActionRedGreen.t.sol:UnsupportedActionRedGreen
+[PASS] test_legacyCancelStillAccepted() (gas: 282371)
+[FAIL: cancel was accepted in strict mode] test_strictCancelRevertsAtSendWithKind() (gas: 286067)
+[FAIL: strict-mode setter not present on CoreWriterSim] test_strictModeSetterExists() (gas: 6458)
+Suite result: FAILED. 1 passed; 2 failed; 0 skipped; finished in 11.88ms (2.15ms CPU time)
+[FAIL: cancel was accepted in strict mode] test_strictCancelRevertsAtSendWithKind() (gas: 286067)
+[FAIL: strict-mode setter not present on CoreWriterSim] test_strictModeSetterExists() (gas: 6458)
+EXIT 1
+CHECK OK: baseline exits nonzero
+CHECK OK: baseline fails on 'cancel was accepted in strict mode'
+CHECK OK: baseline fails on 'strict-mode setter not present'
+CHECK OK: baseline summary is 1 passed; 2 failed
+CHECK OK: no compile failure on baseline
+## original behaviour on the unpatched tree: cancel has no effect
+$ forge test --match-path test/unit-tests/CancelRepro.t.sol -vv
+Compiler run successful with warnings:
+Ran 4 tests for test/unit-tests/CancelRepro.t.sol:CancelRepro
+[PASS] test_cancelByCloid_hasNoEffect() (gas: 798232)
+Logs:
+  cancel-by-cloid: base after cross = 1000000000100000000
+[PASS] test_cancelByOid_hasNoEffect() (gas: 798173)
+Logs:
+  cancel-by-oid: base after cross = 1000000000100000000
+[PASS] test_cancel_reportedAsSuccess() (gas: 806935)
+[PASS] test_control_restingOrderFills() (gas: 542156)
+Logs:
+  control: base after cross = 1000000000100000000
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 4.35ms (9.03ms CPU time)
+EXIT 0
+CHECK OK: cancel repro exits 0
+CHECK OK: cancel repro: 4 passed
+## GREEN: patched tree, same red/green file
+$ forge test --match-path test/unit-tests/UnsupportedActionRedGreen.t.sol
+Compiler run successful with warnings:
+Ran 3 tests for test/unit-tests/UnsupportedActionRedGreen.t.sol:UnsupportedActionRedGreen
+[PASS] test_legacyCancelStillAccepted() (gas: 284522)
+[PASS] test_strictCancelRevertsAtSendWithKind() (gas: 46048)
+[PASS] test_strictModeSetterExists() (gas: 25661)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 2.41ms (324.75µs CPU time)
+EXIT 0
+CHECK OK: patched: 3 passed
+## patched: new tests and existing offline regression
+$ forge test --match-path test/unit-tests/UnsupportedActionTest.t.sol
+Compiler run successful with warnings:
+Ran 14 tests for test/unit-tests/UnsupportedActionTest.t.sol:UnsupportedActionTest
+[PASS] test_isActionSimulated_matchesDispatcherSet() (gas: 41889)
+[PASS] test_legacy_cancelByCloid_staysSilentNoOp() (gas: 791529)
+[PASS] test_legacy_expectRevertSemanticsUnchanged() (gas: 324043)
+[PASS] test_legacy_strictIsOffByDefault() (gas: 5586)
+[PASS] test_strict_canBeTurnedBackOff() (gas: 286462)
+[PASS] test_strict_cancelByCloid_revertsAtSendBoundary() (gas: 580291)
+[PASS] test_strict_cancelByOid_reportsKind10() (gas: 39691)
+[PASS] test_strict_doesNotGuardDirectEnqueueAction() (gas: 723055)
+[PASS] test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() (gas: 1487997)
+[PASS] test_strict_rejectionIsNotCountedAsExpectedFailure() (gas: 51513)
+[PASS] test_strict_setAbstraction_reportsKind16() (gas: 39708)
+[PASS] test_strict_supportedAction_stillEmitsRawAction() (gas: 243743)
+[PASS] test_strict_supportedControl_stillWorks() (gas: 558168)
+[PASS] test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock() (gas: 581281)
+Suite result: ok. 14 passed; 0 failed; 0 skipped; finished in 2.65ms (4.50ms CPU time)
+EXIT 0
+CHECK OK: UnsupportedActionTest: 14 passed
+$ forge test --match-path test/unit-tests/OfflineTest.t.sol
+Compiler run successful with warnings:
+Ran 5 tests for test/unit-tests/OfflineTest.t.sol:OfflineTest
+[PASS] test_offline_bridgeHypeToCore() (gas: 363996)
+[PASS] test_offline_bridgeToCoreAndSend() (gas: 656973)
+[PASS] test_offline_spotPrice() (gas: 36825)
+[PASS] test_offline_spotTrading() (gas: 1568021)
+[PASS] test_offline_spot_limitOrder() (gas: 1598175)
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 3.92ms (1.88ms CPU time)
+EXIT 0
+CHECK OK: OfflineTest: 5 passed
+## MUTANT A: strict check removed from sendRawAction
+revert sites left: 0
+$ forge test --match-path test/unit-tests/UnsupportedActionTest.t.sol
+Compiler run successful with warnings:
+Ran 14 tests for test/unit-tests/UnsupportedActionTest.t.sol:UnsupportedActionTest
+[PASS] test_isActionSimulated_matchesDispatcherSet() (gas: 41889)
+[PASS] test_legacy_cancelByCloid_staysSilentNoOp() (gas: 791111)
+[PASS] test_legacy_expectRevertSemanticsUnchanged() (gas: 323863)
+[PASS] test_legacy_strictIsOffByDefault() (gas: 5586)
+[PASS] test_strict_canBeTurnedBackOff() (gas: 286253)
+[FAIL: next call did not revert as expected] test_strict_cancelByCloid_revertsAtSendBoundary() (gas: 835827)
+[FAIL: next call did not revert as expected] test_strict_cancelByOid_reportsKind10() (gas: 308367)
+[PASS] test_strict_doesNotGuardDirectEnqueueAction() (gas: 721690)
+[FAIL: next call did not revert as expected] test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() (gas: 223915)
+[FAIL: next call did not revert as expected] test_strict_rejectionIsNotCountedAsExpectedFailure() (gas: 308391)
+[FAIL: next call did not revert as expected] test_strict_setAbstraction_reportsKind16() (gas: 308384)
+[PASS] test_strict_supportedAction_stillEmitsRawAction() (gas: 239909)
+[PASS] test_strict_supportedControl_stillWorks() (gas: 556832)
+[FAIL: next call did not revert as expected] test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock() (gas: 836795)
+Suite result: FAILED. 8 passed; 6 failed; 0 skipped; finished in 2.01ms (2.11ms CPU time)
+[FAIL: next call did not revert as expected] test_strict_cancelByCloid_revertsAtSendBoundary() (gas: 835827)
+[FAIL: next call did not revert as expected] test_strict_cancelByOid_reportsKind10() (gas: 308367)
+[FAIL: next call did not revert as expected] test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() (gas: 223915)
+[FAIL: next call did not revert as expected] test_strict_rejectionIsNotCountedAsExpectedFailure() (gas: 308391)
+[FAIL: next call did not revert as expected] test_strict_setAbstraction_reportsKind16() (gas: 308384)
+[FAIL: next call did not revert as expected] test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock() (gas: 836795)
+EXIT 1
+CHECK OK: mutant A is detected (nonzero exit)
+CHECK OK: mutant A fails test_strict_cancelByCloid_revertsAtSendBoundary
+CHECK OK: mutant A fails test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock
+CHECK OK: mutant A fails test_strict_rejectionIsNotCountedAsExpectedFailure
+## MUTANT B: revert moved into the executor, enqueue check removed
+$ forge test --match-path test/unit-tests/UnsupportedActionTest.t.sol
+Compiler run successful with warnings:
+Ran 14 tests for test/unit-tests/UnsupportedActionTest.t.sol:UnsupportedActionTest
+[PASS] test_isActionSimulated_matchesDispatcherSet() (gas: 41889)
+[PASS] test_legacy_cancelByCloid_staysSilentNoOp() (gas: 792799)
+[PASS] test_legacy_expectRevertSemanticsUnchanged() (gas: 324708)
+[PASS] test_legacy_strictIsOffByDefault() (gas: 5586)
+[PASS] test_strict_canBeTurnedBackOff() (gas: 286253)
+[FAIL: next call did not revert as expected] test_strict_cancelByCloid_revertsAtSendBoundary() (gas: 836848)
+[FAIL: next call did not revert as expected] test_strict_cancelByOid_reportsKind10() (gas: 308367)
+[FAIL: CoreWriter action failed: Reverting due to revertOnFailure flag] test_strict_doesNotGuardDirectEnqueueAction() (gas: 777450)
+[FAIL: next call did not revert as expected] test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() (gas: 223915)
+[FAIL: next call did not revert as expected] test_strict_rejectionIsNotCountedAsExpectedFailure() (gas: 308391)
+[FAIL: next call did not revert as expected] test_strict_setAbstraction_reportsKind16() (gas: 308384)
+[PASS] test_strict_supportedAction_stillEmitsRawAction() (gas: 239909)
+[PASS] test_strict_supportedControl_stillWorks() (gas: 557853)
+[FAIL: next call did not revert as expected] test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock() (gas: 837816)
+Suite result: FAILED. 7 passed; 7 failed; 0 skipped; finished in 3.15ms (4.11ms CPU time)
+[FAIL: next call did not revert as expected] test_strict_cancelByCloid_revertsAtSendBoundary() (gas: 836848)
+[FAIL: next call did not revert as expected] test_strict_cancelByOid_reportsKind10() (gas: 308367)
+[FAIL: CoreWriter action failed: Reverting due to revertOnFailure flag] test_strict_doesNotGuardDirectEnqueueAction() (gas: 777450)
+[FAIL: next call did not revert as expected] test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() (gas: 223915)
+[FAIL: next call did not revert as expected] test_strict_rejectionIsNotCountedAsExpectedFailure() (gas: 308391)
+[FAIL: next call did not revert as expected] test_strict_setAbstraction_reportsKind16() (gas: 308384)
+[FAIL: next call did not revert as expected] test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock() (gas: 837816)
+EXIT 1
+CHECK OK: mutant B is detected (nonzero exit)
+CHECK OK: mutant B fails the revertOnFailure test
+## restored tree
+$ forge test --match-path test/unit-tests/UnsupportedActionTest.t.sol
+Compiler run successful with warnings:
+Ran 14 tests for test/unit-tests/UnsupportedActionTest.t.sol:UnsupportedActionTest
+[PASS] test_isActionSimulated_matchesDispatcherSet() (gas: 41889)
+[PASS] test_legacy_cancelByCloid_staysSilentNoOp() (gas: 791529)
+[PASS] test_legacy_expectRevertSemanticsUnchanged() (gas: 324043)
+[PASS] test_legacy_strictIsOffByDefault() (gas: 5586)
+[PASS] test_strict_canBeTurnedBackOff() (gas: 286462)
+[PASS] test_strict_cancelByCloid_revertsAtSendBoundary() (gas: 580291)
+[PASS] test_strict_cancelByOid_reportsKind10() (gas: 39691)
+[PASS] test_strict_doesNotGuardDirectEnqueueAction() (gas: 723055)
+[PASS] test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() (gas: 1487997)
+[PASS] test_strict_rejectionIsNotCountedAsExpectedFailure() (gas: 51513)
+[PASS] test_strict_setAbstraction_reportsKind16() (gas: 39708)
+[PASS] test_strict_supportedAction_stillEmitsRawAction() (gas: 243743)
+[PASS] test_strict_supportedControl_stillWorks() (gas: 558168)
+[PASS] test_strict_withRevertOnFailure_rejectsAtSend_notAtNextBlock() (gas: 581281)
+Suite result: ok. 14 passed; 0 failed; 0 skipped; finished in 2.21ms (2.82ms CPU time)
+EXIT 0
+CHECK OK: restored: 14 passed
+   M test/simulation/CoreSimulatorLib.sol
+   M test/simulation/CoreWriterSim.sol
+   M test/simulation/HyperCore.sol
+  ?? test/unit-tests/UnsupportedActionRedGreen.t.sol
+  ?? test/unit-tests/UnsupportedActionTest.t.sol
+## summary
+failed checks: 0
