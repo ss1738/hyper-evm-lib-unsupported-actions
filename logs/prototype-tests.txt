@@ -1,0 +1,21 @@
+######## prototype: UnsupportedActionTest + existing OfflineTest
+Ran 10 tests for test/unit-tests/UnsupportedActionTest.t.sol:UnsupportedActionTest
+[PASS] test_isActionSimulated_matchesDispatcherSet() (gas: 41955)
+[PASS] test_legacy_cancelByCloid_staysSilentNoOp() (gas: 791457)
+[PASS] test_legacy_expectRevertSemanticsUnchanged() (gas: 323902)
+[PASS] test_legacy_strictIsOffByDefault() (gas: 5601)
+[PASS] test_strict_canBeTurnedBackOff() (gas: 286315)
+[PASS] test_strict_cancelByCloid_revertsAtSendBoundary() (gas: 580219)
+[PASS] test_strict_cancelByOid_reportsKind10() (gas: 39706)
+[PASS] test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() (gas: 1487358)
+[PASS] test_strict_setAbstraction_reportsKind16() (gas: 39745)
+[PASS] test_strict_supportedControl_stillWorks() (gas: 558051)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 5.03ms (5.96ms CPU time)
+Ran 5 tests for test/unit-tests/OfflineTest.t.sol:OfflineTest
+[PASS] test_offline_bridgeHypeToCore() (gas: 363996)
+[PASS] test_offline_bridgeToCoreAndSend() (gas: 656973)
+[PASS] test_offline_spotPrice() (gas: 36825)
+[PASS] test_offline_spotTrading() (gas: 1568021)
+[PASS] test_offline_spot_limitOrder() (gas: 1598175)
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 5.03ms (4.14ms CPU time)
+Ran 2 test suites in 5.61ms (10.05ms CPU time): 15 tests passed, 0 failed, 0 skipped (15 total tests)

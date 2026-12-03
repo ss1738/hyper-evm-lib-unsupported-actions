@@ -1,0 +1,244 @@
+diff --git a/test/simulation/CoreSimulatorLib.sol b/test/simulation/CoreSimulatorLib.sol
+index a4a3240..b9eb82c 100644
+--- a/test/simulation/CoreSimulatorLib.sol
++++ b/test/simulation/CoreSimulatorLib.sol
+@@ -128,6 +128,12 @@ library CoreSimulatorLib {
+         coreWriter.setRevertOnFailure(_revertOnFailure);
+     }
+ 
++    /// @dev Strict mode: CoreWriter actions the simulator does not dispatch revert at `sendRawAction` with
++    /// `CoreWriterSim.ActionNotSimulated(kind)` instead of silently doing nothing. Off by default.
++    function setStrictUnsupportedActions(bool _strict) internal {
++        coreWriter.setStrictUnsupportedActions(_strict);
++    }
++
+     // cheatcodes //
+     function forceAccountActivation(address account) internal {
+         hyperCore.forceAccountActivation(account);
+diff --git a/test/simulation/CoreWriterSim.sol b/test/simulation/CoreWriterSim.sol
+index 8384900..a32841e 100644
+--- a/test/simulation/CoreWriterSim.sol
++++ b/test/simulation/CoreWriterSim.sol
+@@ -23,6 +23,10 @@ contract CoreWriterSim {
+ 
+     event RawAction(address indexed user, bytes data);
+ 
++    /// @notice Thrown by `sendRawAction` in strict mode for a CoreWriter action this simulator does not dispatch.
++    /// @dev Says only that this test library has no handler for `kind`. It makes no claim about what HyperCore does.
++    error ActionNotSimulated(uint24 kind);
++
+     HyperCore constant _hyperCore = HyperCore(payable(0x9999999999999999999999999999999999999999));
+ 
+     /////// testing config
+@@ -33,6 +37,17 @@ contract CoreWriterSim {
+         revertOnFailure = _revertOnFailure;
+     }
+ 
++    /// @notice When true, `sendRawAction` reverts with `ActionNotSimulated(kind)` for any action the simulator
++    /// does not dispatch. When false (default) such actions are queued and later execute as silent no-ops.
++    /// @dev Enforced at enqueue time on purpose. A revert inside the queued execution is swallowed by the
++    /// low-level call in `executeQueuedActions` unless `revertOnFailure` is set, and under `nextBlock(true)`
++    /// it would be counted as the expected failure.
++    bool public strictUnsupportedActions;
++
++    function setStrictUnsupportedActions(bool _strict) public {
++        strictUnsupportedActions = _strict;
++    }
++
+     function enqueueAction(bytes memory data, uint256 value) public {
+         enqueueAction(block.timestamp, data, value);
+     }
+@@ -97,6 +112,10 @@ contract CoreWriterSim {
+ 
+         uint24 kind = (uint24(uint8(data[1])) << 16) | (uint24(uint8(data[2])) << 8) | (uint24(uint8(data[3])));
+ 
++        if (strictUnsupportedActions && !_hyperCore.isActionSimulated(kind)) {
++            revert ActionNotSimulated(kind);
++        }
++
+         bytes memory call = abi.encodeCall(HyperCore.executeRawAction, (msg.sender, kind, data[4:]));
+ 
+         enqueueAction(block.timestamp, call, 0);
+diff --git a/test/simulation/HyperCore.sol b/test/simulation/HyperCore.sol
+index 4c04a56..b22cee3 100644
+--- a/test/simulation/HyperCore.sol
++++ b/test/simulation/HyperCore.sol
+@@ -8,6 +8,16 @@ import {HLConstants} from "../../src/PrecompileLib.sol";
+ contract HyperCore is CoreExecution {
+     using DoubleEndedQueue for DoubleEndedQueue.Bytes32Deque;
+ 
++    /// @notice Whether `executeRawAction` has a dispatch branch for `kind`.
++    /// @dev A dispatch branch does not mean the action's behaviour is fully modelled. Keep this list in sync
++    /// with the branches below; `UnsupportedActionTest` pins the set.
++    function isActionSimulated(uint24 kind) public pure returns (bool) {
++        return kind == HLConstants.LIMIT_ORDER_ACTION || kind == HLConstants.VAULT_TRANSFER_ACTION
++            || kind == HLConstants.TOKEN_DELEGATE_ACTION || kind == HLConstants.STAKING_DEPOSIT_ACTION
++            || kind == HLConstants.STAKING_WITHDRAW_ACTION || kind == HLConstants.SPOT_SEND_ACTION
++            || kind == HLConstants.SEND_ASSET_ACTION || kind == HLConstants.USD_CLASS_TRANSFER_ACTION;
++    }
++
+     function executeRawAction(address sender, uint24 kind, bytes calldata data) public payable {
+         if (kind == HLConstants.LIMIT_ORDER_ACTION) {
+             LimitOrderAction memory action = abi.decode(data, (LimitOrderAction));
+diff --git a/test/unit-tests/UnsupportedActionTest.t.sol b/test/unit-tests/UnsupportedActionTest.t.sol
+new file mode 100644
+index 0000000..1cc9380
+--- /dev/null
++++ b/test/unit-tests/UnsupportedActionTest.t.sol
+@@ -0,0 +1,156 @@
++// SPDX-License-Identifier: MIT
++pragma solidity ^0.8.0;
++
++import {Test} from "forge-std/Test.sol";
++import {PrecompileLib} from "../../src/PrecompileLib.sol";
++import {HLConstants} from "../../src/common/HLConstants.sol";
++import {CoreWriterLib} from "../../src/CoreWriterLib.sol";
++import {HyperCore} from "../simulation/HyperCore.sol";
++import {CoreWriterSim} from "../simulation/CoreWriterSim.sol";
++import {CoreSimulatorLib} from "../simulation/CoreSimulatorLib.sol";
++
++contract ActionSender {
++    function gtcBuy(uint32 asset, uint64 px, uint64 sz, uint128 cloid) external {
++        CoreWriterLib.placeLimitOrder(asset, true, px, sz, false, HLConstants.LIMIT_ORDER_TIF_GTC, cloid);
++    }
++
++    function cancelByCloid(uint32 asset, uint128 cloid) external {
++        CoreWriterLib.cancelOrderByCloid(asset, cloid);
++    }
++
++    function cancelByOid(uint32 asset, uint64 oid) external {
++        CoreWriterLib.cancelOrderByOrderId(asset, oid);
++    }
++
++    function setAbstraction(address user, uint8 mode) external {
++        CoreWriterLib.setAbstraction(user, mode);
++    }
++}
++
++/// @notice Offline tests for the simulator's handling of CoreWriter actions it does not dispatch.
++/// Describes the simulator only. Nothing here establishes how HyperCore treats these actions.
++contract UnsupportedActionTest is Test {
++    CoreWriterSim constant WRITER = CoreWriterSim(0x3333333333333333333333333333333333333333);
++    uint32 constant MKT = 107;
++    uint32 constant ASSET = 10000 + 107;
++
++    HyperCore hc;
++    ActionSender sender;
++    uint64 limitPx;
++
++    function setUp() public {
++        hc = CoreSimulatorLib.init();
++        hc.setUseRealL1Read(false);
++        sender = new ActionSender();
++        CoreSimulatorLib.forceAccountActivation(address(sender));
++        CoreSimulatorLib.forceSpotBalance(address(sender), 0, 1e18);
++        CoreSimulatorLib.forceSpotBalance(address(sender), 150, 1e18);
++        CoreSimulatorLib.setSpotPx(MKT, 40e6);
++        limitPx = uint64(PrecompileLib.normalizedSpotPx(MKT)) / 2;
++    }
++
++    function _base() internal view returns (uint64) {
++        return PrecompileLib.spotBalance(address(sender), 150).total;
++    }
++
++    function _restOrder(uint128 cloid) internal {
++        sender.gtcBuy(ASSET, limitPx, 1e8, cloid);
++        CoreSimulatorLib.nextBlock();
++        assertEq(_base(), 1e18, "order should be resting");
++    }
++
++    function _cross() internal {
++        CoreSimulatorLib.setSpotPx(MKT, limitPx / 100);
++        CoreSimulatorLib.nextBlock();
++    }
++
++    function _raw(uint24 kind) internal pure returns (bytes memory) {
++        return abi.encodePacked(uint8(1), bytes3(kind), hex"");
++    }
++
++    // ---- the pinned dispatch set ------------------------------------------------------------
++
++    function test_isActionSimulated_matchesDispatcherSet() public view {
++        for (uint24 k = 0; k <= 20; k++) {
++            bool expected = k == 1 || k == 2 || k == 3 || k == 4 || k == 5 || k == 6 || k == 7 || k == 13;
++            assertEq(hc.isActionSimulated(k), expected, "dispatch set changed: update the coverage matrix");
++        }
++    }
++
++    // ---- legacy mode (default) is unchanged -------------------------------------------------
++
++    function test_legacy_strictIsOffByDefault() public view {
++        assertFalse(WRITER.strictUnsupportedActions());
++    }
++
++    function test_legacy_cancelByCloid_staysSilentNoOp() public {
++        CoreSimulatorLib.setRevertOnFailure(true);
++        _restOrder(777);
++        sender.cancelByCloid(ASSET, 777); // does not revert
++        CoreSimulatorLib.nextBlock(); // does not revert
++        _cross();
++        assertGt(_base(), 1e18, "legacy: order still fills after the cancel");
++    }
++
++    function test_legacy_expectRevertSemanticsUnchanged() public {
++        sender.cancelByCloid(ASSET, 777);
++        vm.expectRevert(bytes("Expected revert, but action succeeded"));
++        this.nextBlockExpectingFailure();
++    }
++
++    function nextBlockExpectingFailure() external {
++        CoreSimulatorLib.nextBlock(true);
++    }
++
++    // ---- strict mode ------------------------------------------------------------------------
++
++    function test_strict_supportedControl_stillWorks() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        CoreSimulatorLib.setRevertOnFailure(true);
++        _restOrder(777);
++        _cross();
++        assertGt(_base(), 1e18, "supported spot limit order must still rest and fill");
++    }
++
++    function test_strict_cancelByCloid_revertsAtSendBoundary() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        _restOrder(777);
++        vm.expectRevert(abi.encodeWithSelector(CoreWriterSim.ActionNotSimulated.selector, uint24(11)));
++        sender.cancelByCloid(ASSET, 777);
++        // nothing was queued and nothing was cancelled: the order is untouched and still fills
++        CoreSimulatorLib.nextBlock();
++        _cross();
++        assertGt(_base(), 1e18, "strict: the order was never cancelled");
++    }
++
++    function test_strict_cancelByOid_reportsKind10() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        vm.expectRevert(abi.encodeWithSelector(CoreWriterSim.ActionNotSimulated.selector, uint24(10)));
++        sender.cancelByOid(ASSET, 1);
++    }
++
++    function test_strict_setAbstraction_reportsKind16() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        vm.expectRevert(abi.encodeWithSelector(CoreWriterSim.ActionNotSimulated.selector, uint24(16)));
++        sender.setAbstraction(address(sender), HLConstants.ABSTRACTION_DISABLED);
++    }
++
++    function test_strict_everyUndispatchedKindReverts_dispatchedKindsEnqueue() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        for (uint24 k = 0; k <= 20; k++) {
++            bool simulated = hc.isActionSimulated(k);
++            if (simulated) {
++                WRITER.sendRawAction(_raw(k)); // enqueue only; never executed here
++            } else {
++                vm.expectRevert(abi.encodeWithSelector(CoreWriterSim.ActionNotSimulated.selector, k));
++                WRITER.sendRawAction(_raw(k));
++            }
++        }
++    }
++
++    function test_strict_canBeTurnedBackOff() public {
++        CoreSimulatorLib.setStrictUnsupportedActions(true);
++        CoreSimulatorLib.setStrictUnsupportedActions(false);
++        sender.cancelByCloid(ASSET, 777); // no revert
++    }
++}

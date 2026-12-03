@@ -1,0 +1,5 @@
+######## GREEN: prototype, same file
+[PASS] test_legacyCancelStillAccepted() (gas: 284522)
+[PASS] test_strictCancelRevertsAtSendWithKind() (gas: 46048)
+[PASS] test_strictModeSetterExists() (gas: 25661)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 1.60ms (183.33µs CPU time)
